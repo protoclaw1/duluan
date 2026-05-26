@@ -1,0 +1,47 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model AlertRule {
+  id          String   @id @default(cuid())
+  name        String
+  assetClass  String
+  symbol      String?
+  alertType   String
+  config      String
+  enabled     Boolean  @default(true)
+  cooldownMin Int      @default(15)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  logs AlertLog[]
+
+  @@index([assetClass])
+  @@index([enabled])
+}
+
+model AlertLog {
+  id           String    @id @default(cuid())
+  ruleId       String
+  rule         AlertRule @relation(fields: [ruleId], references: [id])
+  triggeredAt  DateTime  @default(now())
+  message      String
+  dataSnapshot String?
+  delivered    Boolean   @default(false)
+
+  @@index([ruleId, triggeredAt])
+}
+
+model DataCache {
+  id        String   @id @default(cuid())
+  cacheKey  String   @unique
+  data      String
+  updatedAt DateTime @default(now())
+
+  @@index([cacheKey])
+}

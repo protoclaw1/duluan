@@ -1,0 +1,43 @@
+import { Router, Request, Response } from 'express';
+import prisma from '../lib/prisma';
+
+const router = Router();
+
+// GET /api/logs — alert log history
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+    const skip = (page - 1) * limit;
+
+    const [logs, total] = await Promise.all([
+      prisma.alertLog.findMany({
+        orderBy: { triggeredAt: 'desc' },
+        skip,
+        take: limit,
+        include: {
+          rule: { select: { name: true, assetClass: true, alertType: true } },
+        },
+      }),
+      prisma.alertLog.count(),
+    ]);
+
+    res.json({ data: logs, total, page, limit });
+  } catch (err) {
+    console.error('[GET /api/logs]', err);
+    res.status(500).json({ error: 'Gagal mengambil log' });
+  }
+});
+
+// DELETE /api/logs — clear all logs
+router.delete('/', async (_req: Request, res: Response) => {
+  try {
+    const { count } = await prisma.alertLog.deleteMany();
+    res.json({ message: `${count} log dihapus` });
+  } catch (err) {
+    console.error('[DELETE /api/logs]', err);
+    res.status(500).json({ error: 'Gagal menghapus log' });
+  }
+});
+
+export default router;
