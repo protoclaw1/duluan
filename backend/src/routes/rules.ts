@@ -3,7 +3,22 @@ import prisma from '../lib/prisma';
 
 const router = Router();
 
-// GET /api/rules — list all alert rules
+// ── Helpers ───────────────────────────────────────────────
+
+function respond(
+  res: Response,
+  status: number,
+  data?: any,
+  error?: { code: string; message: string },
+) {
+  const body: any = { success: error ? false : true };
+  if (data !== undefined) body.data = data;
+  if (error) body.error = error;
+  res.status(status).json(body);
+}
+
+// ── GET /api/rules — list all alert rules ─────────────────
+
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const rules = await prisma.alertRule.findMany({
@@ -12,14 +27,18 @@ router.get('/', async (_req: Request, res: Response) => {
         _count: { select: { logs: true } },
       },
     });
-    res.json(rules);
+    respond(res, 200, rules);
   } catch (err) {
     console.error('[GET /api/rules]', err);
-    res.status(500).json({ error: 'Gagal mengambil daftar aturan' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal mengambil daftar aturan.',
+    });
   }
 });
 
-// GET /api/rules/:id — get single rule
+// ── GET /api/rules/:id — get single rule ──────────────────
+
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const rule = await prisma.alertRule.findUnique({
@@ -29,16 +48,23 @@ router.get('/:id', async (req: Request, res: Response) => {
       },
     });
     if (!rule) {
-      return res.status(404).json({ error: 'Aturan tidak ditemukan' });
+      return respond(res, 404, undefined, {
+        code: 'NOT_FOUND',
+        message: 'Aturan tidak ditemukan.',
+      });
     }
-    res.json(rule);
+    respond(res, 200, rule);
   } catch (err) {
     console.error('[GET /api/rules/:id]', err);
-    res.status(500).json({ error: 'Gagal mengambil aturan' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal mengambil aturan.',
+    });
   }
 });
 
-// POST /api/rules — create alert rule
+// ── POST /api/rules — create alert rule ───────────────────
+
 router.post('/', async (req: Request, res: Response) => {
   try {
     const {
@@ -53,15 +79,17 @@ router.post('/', async (req: Request, res: Response) => {
 
     // Basic validation
     if (!name || !assetClass || !alertType || config == null) {
-      return res.status(400).json({
-        error: 'name, assetClass, alertType, dan config wajib diisi',
+      return respond(res, 400, undefined, {
+        code: 'VALIDATION_ERROR',
+        message: 'name, assetClass, alertType, dan config wajib diisi.',
       });
     }
 
     const validClasses = ['IDX', 'CRYPTO', 'FOREX', 'NEWS'];
     if (!validClasses.includes(assetClass)) {
-      return res.status(400).json({
-        error: `assetClass harus salah satu dari: ${validClasses.join(', ')}`,
+      return respond(res, 400, undefined, {
+        code: 'VALIDATION_ERROR',
+        message: `assetClass harus salah satu dari: ${validClasses.join(', ')}.`,
       });
     }
 
@@ -72,17 +100,22 @@ router.post('/', async (req: Request, res: Response) => {
       'news_keyword',
     ];
     if (!validTypes.includes(alertType)) {
-      return res.status(400).json({
-        error: `alertType harus salah satu dari: ${validTypes.join(', ')}`,
+      return respond(res, 400, undefined, {
+        code: 'VALIDATION_ERROR',
+        message: `alertType harus salah satu dari: ${validTypes.join(', ')}.`,
       });
     }
 
     // Validate config is valid JSON
-    const configStr = typeof config === 'string' ? config : JSON.stringify(config);
+    const configStr =
+      typeof config === 'string' ? config : JSON.stringify(config);
     try {
       JSON.parse(configStr);
     } catch {
-      return res.status(400).json({ error: 'config harus JSON yang valid' });
+      return respond(res, 400, undefined, {
+        code: 'VALIDATION_ERROR',
+        message: 'config harus JSON yang valid.',
+      });
     }
 
     const rule = await prisma.alertRule.create({
@@ -97,25 +130,39 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
-    res.status(201).json(rule);
+    respond(res, 201, rule);
   } catch (err) {
     console.error('[POST /api/rules]', err);
-    res.status(500).json({ error: 'Gagal membuat aturan' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal membuat aturan.',
+    });
   }
 });
 
-// PUT /api/rules/:id — update alert rule
+// ── PUT /api/rules/:id — update alert rule ────────────────
+
 router.put('/:id', async (req: Request, res: Response) => {
   try {
     const existing = await prisma.alertRule.findUnique({
       where: { id: req.params.id },
     });
     if (!existing) {
-      return res.status(404).json({ error: 'Aturan tidak ditemukan' });
+      return respond(res, 404, undefined, {
+        code: 'NOT_FOUND',
+        message: 'Aturan tidak ditemukan.',
+      });
     }
 
-    const { name, assetClass, symbol, alertType, config, cooldownMin, enabled } =
-      req.body;
+    const {
+      name,
+      assetClass,
+      symbol,
+      alertType,
+      config,
+      cooldownMin,
+      enabled,
+    } = req.body;
 
     const data: Record<string, unknown> = {};
     if (name !== undefined) data.name = name;
@@ -126,9 +173,15 @@ router.put('/:id', async (req: Request, res: Response) => {
     if (enabled !== undefined) data.enabled = enabled;
 
     if (config !== undefined) {
-      const configStr = typeof config === 'string' ? config : JSON.stringify(config);
-      try { JSON.parse(configStr); } catch {
-        return res.status(400).json({ error: 'config harus JSON yang valid' });
+      const configStr =
+        typeof config === 'string' ? config : JSON.stringify(config);
+      try {
+        JSON.parse(configStr);
+      } catch {
+        return respond(res, 400, undefined, {
+          code: 'VALIDATION_ERROR',
+          message: 'config harus JSON yang valid.',
+        });
       }
       data.config = configStr;
     }
@@ -138,35 +191,79 @@ router.put('/:id', async (req: Request, res: Response) => {
       data,
     });
 
-    res.json(rule);
+    respond(res, 200, rule);
   } catch (err) {
     console.error('[PUT /api/rules/:id]', err);
-    res.status(500).json({ error: 'Gagal memperbarui aturan' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal memperbarui aturan.',
+    });
   }
 });
 
-// DELETE /api/rules/:id — delete alert rule
+// ── PATCH /api/rules/:id/toggle — enable/disable rule ─────
+
+router.patch('/:id/toggle', async (req: Request, res: Response) => {
+  try {
+    const existing = await prisma.alertRule.findUnique({
+      where: { id: req.params.id },
+    });
+    if (!existing) {
+      return respond(res, 404, undefined, {
+        code: 'NOT_FOUND',
+        message: 'Aturan tidak ditemukan.',
+      });
+    }
+
+    // Toggle: if body has explicit enabled, use it; otherwise flip
+    const newEnabled =
+      req.body.enabled !== undefined ? !!req.body.enabled : !existing.enabled;
+
+    const rule = await prisma.alertRule.update({
+      where: { id: req.params.id },
+      data: { enabled: newEnabled },
+    });
+
+    respond(res, 200, rule);
+  } catch (err) {
+    console.error('[PATCH /api/rules/:id/toggle]', err);
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal mengubah status aturan.',
+    });
+  }
+});
+
+// ── DELETE /api/rules/:id — delete alert rule ─────────────
+
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const existing = await prisma.alertRule.findUnique({
       where: { id: req.params.id },
     });
     if (!existing) {
-      return res.status(404).json({ error: 'Aturan tidak ditemukan' });
+      return respond(res, 404, undefined, {
+        code: 'NOT_FOUND',
+        message: 'Aturan tidak ditemukan.',
+      });
     }
 
-    // Delete associated logs first (SQLite doesn't cascade by default with Prisma)
+    // Delete associated logs first (SQLite FK constraints)
     await prisma.alertLog.deleteMany({ where: { ruleId: req.params.id } });
     await prisma.alertRule.delete({ where: { id: req.params.id } });
 
-    res.json({ message: 'Aturan berhasil dihapus' });
+    respond(res, 200, { message: 'Aturan berhasil dihapus.' });
   } catch (err) {
     console.error('[DELETE /api/rules/:id]', err);
-    res.status(500).json({ error: 'Gagal menghapus aturan' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal menghapus aturan.',
+    });
   }
 });
 
-// GET /api/rules/:id/logs — logs for a specific rule
+// ── GET /api/rules/:id/logs — logs for a specific rule ────
+
 router.get('/:id/logs', async (req: Request, res: Response) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
@@ -183,10 +280,13 @@ router.get('/:id/logs', async (req: Request, res: Response) => {
       prisma.alertLog.count({ where: { ruleId: req.params.id } }),
     ]);
 
-    res.json({ data: logs, total, page, limit });
+    respond(res, 200, { logs, total, page, limit });
   } catch (err) {
     console.error('[GET /api/rules/:id/logs]', err);
-    res.status(500).json({ error: 'Gagal mengambil log' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal mengambil log aturan.',
+    });
   }
 });
 

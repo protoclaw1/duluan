@@ -3,7 +3,22 @@ import prisma from '../lib/prisma';
 
 const router = Router();
 
-// GET /api/stats — dashboard statistics
+// ── Helpers ───────────────────────────────────────────────
+
+function respond(
+  res: Response,
+  status: number,
+  data?: any,
+  error?: { code: string; message: string },
+) {
+  const body: any = { success: error ? false : true };
+  if (data !== undefined) body.data = data;
+  if (error) body.error = error;
+  res.status(status).json(body);
+}
+
+// ── GET /api/stats — dashboard statistics ─────────────────
+
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const [
@@ -31,14 +46,16 @@ router.get('/', async (_req: Request, res: Response) => {
       }),
     ]);
 
-    res.json({
+    respond(res, 200, {
       totalRules,
       enabledRules,
       disabledRules: totalRules - enabledRules,
       totalLogs,
       deliveredLogs,
       deliveryRate:
-        totalLogs > 0 ? ((deliveredLogs / totalLogs) * 100).toFixed(1) + '%' : 'N/A',
+        totalLogs > 0
+          ? ((deliveredLogs / totalLogs) * 100).toFixed(1) + '%'
+          : 'N/A',
       rulesByClass: rulesByClass.reduce(
         (acc, r) => {
           acc[r.assetClass] = r._count;
@@ -56,7 +73,10 @@ router.get('/', async (_req: Request, res: Response) => {
     });
   } catch (err) {
     console.error('[GET /api/stats]', err);
-    res.status(500).json({ error: 'Gagal mengambil statistik' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal mengambil statistik.',
+    });
   }
 });
 
