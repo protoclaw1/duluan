@@ -3,7 +3,22 @@ import prisma from '../lib/prisma';
 
 const router = Router();
 
-// GET /api/logs — alert log history
+// ── Helpers ───────────────────────────────────────────────
+
+function respond(
+  res: Response,
+  status: number,
+  data?: any,
+  error?: { code: string; message: string },
+) {
+  const body: any = { success: error ? false : true };
+  if (data !== undefined) body.data = data;
+  if (error) body.error = error;
+  res.status(status).json(body);
+}
+
+// ── GET /api/logs — alert log history ─────────────────────
+
 router.get('/', async (req: Request, res: Response) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
@@ -22,21 +37,28 @@ router.get('/', async (req: Request, res: Response) => {
       prisma.alertLog.count(),
     ]);
 
-    res.json({ data: logs, total, page, limit });
+    respond(res, 200, { logs, total, page, limit });
   } catch (err) {
     console.error('[GET /api/logs]', err);
-    res.status(500).json({ error: 'Gagal mengambil log' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal mengambil log.',
+    });
   }
 });
 
-// DELETE /api/logs — clear all logs
+// ── DELETE /api/logs — clear all logs ─────────────────────
+
 router.delete('/', async (_req: Request, res: Response) => {
   try {
     const { count } = await prisma.alertLog.deleteMany();
-    res.json({ message: `${count} log dihapus` });
+    respond(res, 200, { message: `${count} log dihapus.`, count });
   } catch (err) {
     console.error('[DELETE /api/logs]', err);
-    res.status(500).json({ error: 'Gagal menghapus log' });
+    respond(res, 500, undefined, {
+      code: 'INTERNAL_ERROR',
+      message: 'Gagal menghapus log.',
+    });
   }
 });
 
