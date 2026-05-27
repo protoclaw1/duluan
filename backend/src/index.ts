@@ -5,6 +5,8 @@ import prisma from './lib/prisma';
 import { IDXPlugin, CryptoPlugin, ForexPlugin, NewsPlugin } from './plugins';
 import { Scheduler } from './scheduler';
 import { SlackNotifier } from './notify/slack';
+import { authMiddleware } from './middleware/auth';
+import authRouter from './routes/auth';
 import rulesRouter from './routes/rules';
 import logsRouter from './routes/logs';
 import statsRouter from './routes/stats';
@@ -17,15 +19,18 @@ async function main() {
   app.use(cors());
   app.use(express.json());
 
-  // Health check
+  // Health check (no auth)
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
-  // Routes
-  app.use('/api/rules', rulesRouter);
-  app.use('/api/logs', logsRouter);
-  app.use('/api/stats', statsRouter);
+  // Auth routes (handle their own auth)
+  app.use('/api/auth', authRouter);
+
+  // Protected routes (require valid JWT)
+  app.use('/api/rules', authMiddleware, rulesRouter);
+  app.use('/api/logs', authMiddleware, logsRouter);
+  app.use('/api/stats', authMiddleware, statsRouter);
 
   // --- Scheduler setup ---
   const webhookUrl = process.env.SLACK_WEBHOOK_URL || '';
